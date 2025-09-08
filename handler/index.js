@@ -1,20 +1,19 @@
 require("dotenv").config();
 const { glob } = require("glob");
-const { promisify } = require("util");
-// const mongoose = require("mongoose");
-const globPromise = promisify(glob);
+const path = require("path");
+//const mongoose = require("mongoose");
 
 module.exports = async (client) => {
   // Slash Commands
-  const slashCommands = await globPromise(`${process.cwd()}/commands/*/*.js`);
+  const slashCommands = await glob(`${process.cwd()}/commands/**/*.js`);
   const arrayOfSlashCommands = [];
-  slashCommands.map((value) => {
-    const file = require(value);
-    const splitted = value.split("/");
-    const directory = splitted[splitted.length - 2];
+
+  slashCommands.forEach((value) => {
+    const filePath = path.resolve(value);
+    const file = require(filePath);
+    const directory = path.basename(path.dirname(filePath));
 
     if (!file?.name) return;
-
     const properties = { directory, ...file };
     client.slashCommands.set(file.name, properties);
 
@@ -23,16 +22,21 @@ module.exports = async (client) => {
   });
 
   // Events
-  const eventFiles = await globPromise(`${process.cwd()}/events/*.js`);
-  eventFiles.map((value) => require(value));
+  const eventFiles = await glob(`${process.cwd()}/events/*.js`);
+  eventFiles.forEach((value) => {
+    const filePath = path.resolve(value);
+    const event = require(filePath);
+    if (typeof event === "function") event(client);
+  });
 
   // Slash Commands Register
-  client.on("ready", async () => {
+  client.once("clientReady", async () => {
     // Register for a single guild
-    await client.guilds.cache.get("825741743235268639").commands.set(arrayOfSlashCommands);
-
+    await client.guilds.cache.get("825741743235268639")?.commands.set(arrayOfSlashCommands);
     // Register for all the guilds the bot is in
     // await client.application.commands.set(arrayOfSlashCommands);
+
+    console.log(`[SlashCommandSystem] Registered ${client.slashCommands.size} slash commands`);
   });
 
   // mongoose
